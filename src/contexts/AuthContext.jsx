@@ -3,7 +3,6 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import { apiConfig } from '../services/apiConfig';
 
 const AuthContext = createContext();
-
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
@@ -26,14 +25,10 @@ export const AuthProvider = ({ children }) => {
         if (parsedUser) {
           setUser(parsedUser);
           setIsAuthenticated(true);
-
-          const isVerified =
-            Boolean(parsedUser.email_verified_at) ||
-            parsedUser.email_verified === true;
+          const isVerified = Boolean(parsedUser.email_verified_at) || parsedUser.email_verified === true;
           setNeedsVerification(!isVerified);
         }
       } catch (error) {
-        console.error('Error parsing user data:', error);
         clearAuthData();
       }
     } else {
@@ -56,10 +51,7 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
     setIsAuthenticated(true);
 
-    const isVerified =
-      emailVerified ||
-      Boolean(userData?.email_verified_at) ||
-      userData?.email_verified === true;
+    const isVerified = emailVerified || Boolean(userData?.email_verified_at) || userData?.email_verified === true;
     setNeedsVerification(!isVerified);
   };
 
@@ -73,15 +65,11 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     const token = localStorage.getItem('access_token');
-
     try {
       if (token) {
         await fetch(`${apiConfig.baseURL}/logout`, {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/json',
-          },
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         });
       }
     } catch (error) {
@@ -91,26 +79,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Helper functions untuk cek role
   const isAdmin = () => user?.role === 'admin';
   const isUser = () => user?.role === 'user' || user?.role === 'customer';
   const isEmailVerified = () => !needsVerification;
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isAuthenticated,
-        login,
-        logout,
-        verifyEmail,
-        isAdmin,
-        isUser,
-        isEmailVerified,
-        needsVerification,
-        loading,
-      }}
-    >
+    <AuthContext.Provider value={{ user, isAuthenticated, login, logout, verifyEmail, isAdmin, isUser, isEmailVerified, needsVerification, loading }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,15 +1,14 @@
 // src/services/buildingService.js
-//code untuk mengelola gedung and backend (admin & customer)
 import { apiConfig, getAuthHeaders, handleResponse } from './apiConfig';
 
 export const buildingService = {
   // ==========================================
-  // PUBLIC / CUSTOMER (Melihat Gedung)
+  // PUBLIC / CUSTOMER
   // ==========================================
   async getAllBuildings() {
     try {
       const response = await fetch(`${apiConfig.baseURL}/buildings`, {
-        headers: getAuthHeaders() // Tetap pakai header jika butuh token opsional
+        headers: getAuthHeaders(),
       });
       return await handleResponse(response);
     } catch (error) {
@@ -19,8 +18,8 @@ export const buildingService = {
   },
 
   async getBuildingBySlug(slug) {
-    const response = await fetch(`${apiConfig.baseURL}/buildings/slug/${slug}`, {
-      headers: getAuthHeaders()
+    const response = await fetch(`${apiConfig.baseURL}/buildings/${slug}`, {
+      headers: getAuthHeaders(),
     });
     return handleResponse(response);
   },
@@ -28,38 +27,29 @@ export const buildingService = {
   // ==========================================
   // ADMIN (CRUD Gedung)
   // ==========================================
-  // GET semua gedung untuk admin
   async getAllBuildingsAdmin() {
-    try {
-      const response = await fetch(`${apiConfig.baseURL}/admin/buildings`, {
-        headers: getAuthHeaders()
-      });
-      return await handleResponse(response);
-    } catch (error) {
-      return { success: false, message: error.message, data: [] };
-    }
-  },
-
-  // GET detail gedung untuk admin
-  async getBuildingById(id) {
-    const response = await fetch(`${apiConfig.baseURL}/admin/buildings/${id}`, {
-      headers: getAuthHeaders()
+    const response = await fetch(`${apiConfig.baseURL}/admin/buildings`, {
+      headers: getAuthHeaders(),
     });
     return handleResponse(response);
   },
 
-  // CREATE gedung baru
+  async getBuildingById(id) {
+    const response = await fetch(`${apiConfig.baseURL}/admin/buildings/${id}`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(response);
+  },
+
   async createBuilding(buildingData) {
     const formData = new FormData();
-    
-    // Append basic data
+
     formData.append('name', buildingData.name);
     formData.append('address', buildingData.address);
     formData.append('description', buildingData.description);
     if (buildingData.capacity) formData.append('capacity', buildingData.capacity);
     if (buildingData.status) formData.append('status', buildingData.status);
 
-    // Append Rates (Array of Objects)
     if (buildingData.rates && buildingData.rates.length > 0) {
       buildingData.rates.forEach((rate, index) => {
         formData.append(`rates[${index}][category]`, rate.category);
@@ -71,7 +61,6 @@ export const buildingService = {
       });
     }
 
-    // Append Images
     if (buildingData.images && buildingData.images.length > 0) {
       buildingData.images.forEach((image) => {
         if (image instanceof File) {
@@ -80,32 +69,31 @@ export const buildingService = {
       });
     }
 
+    const token = localStorage.getItem('access_token');
     const response = await fetch(`${apiConfig.baseURL}/admin/buildings`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${localStorage.getItem('access_token')}`,
-        // Jangan set Content-Type, biarkan browser mengatur untuk FormData
+        Accept: 'application/json', // Wajib agar Laravel merespons JSON jika validasi gagal
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: formData
+      body: formData,
     });
     return handleResponse(response);
   },
 
-  // UPDATE gedung
   async updateBuilding(id, buildingData) {
     const formData = new FormData();
-    
-    formData.append('_method', 'PUT'); // Spoofing PUT method untuk FormData
+
+    formData.append('_method', 'PUT');
     formData.append('name', buildingData.name);
     formData.append('address', buildingData.address);
     formData.append('description', buildingData.description);
     if (buildingData.capacity) formData.append('capacity', buildingData.capacity);
     if (buildingData.status) formData.append('status', buildingData.status);
 
-    // Append Rates
     if (buildingData.rates && buildingData.rates.length > 0) {
       buildingData.rates.forEach((rate, index) => {
-        if (rate.id) formData.append(`rates[${index}][id]`, rate.id); // Sertakan ID rate lama
+        if (rate.id) formData.append(`rates[${index}][id]`, rate.id);
         formData.append(`rates[${index}][category]`, rate.category);
         formData.append(`rates[${index}][price]`, rate.price);
         if (rate.duration_type) formData.append(`rates[${index}][duration_type]`, rate.duration_type);
@@ -113,7 +101,6 @@ export const buildingService = {
       });
     }
 
-    // Append Images (jika ada gambar baru)
     if (buildingData.images && buildingData.images.length > 0) {
       buildingData.images.forEach((image) => {
         if (image instanceof File) {
@@ -122,22 +109,23 @@ export const buildingService = {
       });
     }
 
+    const token = localStorage.getItem('access_token');
     const response = await fetch(`${apiConfig.baseURL}/admin/buildings/${id}`, {
-      method: 'POST', // Tetap POST karena FormData
+      method: 'POST',
       headers: {
-        'Authorization': `Bearer ${localStorage.getItem('access_token')}`,
+        Accept: 'application/json', // Wajib agar Laravel merespons JSON
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: formData
+      body: formData,
     });
     return handleResponse(response);
   },
 
-  // DELETE gedung
   async deleteBuilding(id) {
     const response = await fetch(`${apiConfig.baseURL}/admin/buildings/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders()
+      headers: getAuthHeaders(),
     });
     return handleResponse(response);
-  }
+  },
 };

@@ -1,104 +1,82 @@
 // src/hooks/useBuilding.js
-import { useState, useCallback } from "react";
-import api from "../services/apiConfig";
+import { useState, useCallback } from 'react';
+import { buildingService } from '../services/buildingService';
 
 export const useBuilding = () => {
   const [buildings, setBuildings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Ambil semua data gedung (termasuk yang statusnya inactive untuk admin)
   const fetchBuildings = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.get("/admin/buildings");
-      if (response.data.success) {
-        setBuildings(response.data.data);
+      const result = await buildingService.getAllBuildingsAdmin();
+      if (result.success) {
+        setBuildings(result.data);
       } else {
-        setError(response.data.message || "Gagal mengambil data gedung");
+        setError(result.message || 'Gagal mengambil data gedung');
       }
     } catch (err) {
-      console.error("Error fetching admin buildings:", err);
-      setError(err.response?.data?.message || err.message);
+      console.error('Error fetching admin buildings:', err);
+      setError(err.message);
       setBuildings([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Tambah gedung baru
-  const createBuilding = async (formData) => {
+  const createBuilding = async (buildingData) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.post("/admin/buildings", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      if (response.data.success) {
+      const result = await buildingService.createBuilding(buildingData);
+      if (result.success) {
         await fetchBuildings();
-        return { success: true, data: response.data.data };
+        return { success: true, data: result.data };
       }
-      setError(response.data.message);
-      return { success: false, message: response.data.message };
+      setError(result.message);
+      return { success: false, message: result.message };
     } catch (err) {
-      const errMsg =
-        err.response?.data?.message || "Gagal menyimpan data gedung";
-      setError(errMsg);
-      return {
-        success: false,
-        message: errMsg,
-        errors: err.response?.data?.data,
-      };
+      setError(err.message);
+      return { success: false, message: err.message };
     } finally {
       setLoading(false);
     }
   };
 
-  // Update gedung berdasarkan ID
-  const updateBuilding = async (id, formData) => {
+  const updateBuilding = async (id, buildingData) => {
     setLoading(true);
     setError(null);
     try {
-      // Laravel membutuhkan _method=PUT jika mengirim FormData berisi file
-      formData.append("_method", "PUT");
-      const response = await api.post(`/admin/buildings/${id}`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      if (response.data.success) {
+      const result = await buildingService.updateBuilding(id, buildingData);
+      if (result.success) {
         await fetchBuildings();
-        return { success: true, data: response.data.data };
+        return { success: true, data: result.data };
       }
-      setError(response.data.message);
-      return { success: false, message: response.data.message };
+      setError(result.message);
+      return { success: false, message: result.message };
     } catch (err) {
-      const errMsg =
-        err.response?.data?.message || "Gagal memperbarui data gedung";
-      setError(errMsg);
-      return {
-        success: false,
-        message: errMsg,
-        errors: err.response?.data?.data,
-      };
+      setError(err.message);
+      return { success: false, message: err.message };
     } finally {
       setLoading(false);
     }
   };
 
-  // Hapus gedung berdasarkan ID
   const deleteBuilding = async (id) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.delete(`/admin/buildings/${id}`);
-      if (response.data.success) {
+      const result = await buildingService.deleteBuilding(id);
+      if (result.success) {
         await fetchBuildings();
         return true;
       }
-      setError(response.data.message);
+      setError(result.message);
       return false;
     } catch (err) {
-      setError(err.response?.data?.message || "Gagal menghapus gedung");
+      setError(err.message);
       return false;
     } finally {
       setLoading(false);
