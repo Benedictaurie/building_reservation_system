@@ -1,455 +1,635 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { formatRupiah } from '../../utils/formatRupiah';
+// src/pages/frontend/ReservationPage.jsx
+import React, { useState, useEffect } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
+import {
+  apiConfig,
+  getAuthHeaders,
+  handleResponse,
+} from "../../services/apiConfig";
+import { formatRupiah } from "../../utils/formatRupiah";
 
 const ReservationPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [building, setBuilding] = useState(null);
-  const [step, setStep] = useState(1);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
+  const location = useLocation();
+  const { user } = useAuth();
+
+  const passedState = location.state || {};
+
+  const [building, setBuilding] = useState(passedState.building || null);
+  const [loadingBuilding, setLoadingBuilding] = useState(!passedState.building);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [selectedRate, setSelectedRate] = useState(
+    passedState.selectedRate || null,
+  );
+  const [documentFile, setDocumentFile] = useState(null);
+
   const [formData, setFormData] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    address: '',
-    identityNumber: '',
-    eventName: '',
-    eventDate: '',
-    eventDuration: 1,
-    eventDescription: '',
-    otpCode: ''
+    fullName: user?.name || "",
+    email: user?.email || "",
+    phone: user?.phone || "",
+    address: user?.address || "",
+    identityNumber: user?.nik || "",
+    eventName: "",
+    eventDate: passedState.selectedDate || "",
+    startTime: "08:00",
+    endTime: "17:00",
+    eventDuration: passedState.durationDays || 1,
+    eventDescription: "",
   });
 
-  const buildingsData = {
-    1: { name: 'Sasana Budaya', price_per_day: 2500000 },
-    2: { name: 'Wantilan Pelabuhan Tua', price_per_day: 1500000 },
-    3: { name: 'Gedung Kesenian', price_per_day: 2000000 },
-    4: { name: 'Gedung Mr. Pudja', price_per_day: 3000000 }
-  };
-
   useEffect(() => {
-    setBuilding(buildingsData[id]);
-  }, [id]);
+    const fetchBuilding = async () => {
+      try {
+        setLoadingBuilding(true);
+        const response = await fetch(`${apiConfig.baseURL}/buildings/${id}`, {
+          headers: getAuthHeaders(),
+        });
+        const result = await handleResponse(response);
+
+        if (result.success && result.data) {
+          setBuilding(result.data);
+          if (!selectedRate && result.data.rates?.length > 0) {
+            setSelectedRate(result.data.rates[0]);
+          }
+        }
+      } catch (err) {
+        console.error("Gagal memuat gedung:", err);
+      } finally {
+        setLoadingBuilding(false);
+      }
+    };
+
+    if (!building) {
+      fetchBuilding();
+    } else if (!selectedRate && building.rates?.length > 0) {
+      setSelectedRate(building.rates[0]);
+    }
+  }, [id, building, selectedRate]);
 
   const handleInputChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
-
-  const handleSendOtp = () => {
-    if (!formData.email) {
-      alert('Masukkan email terlebih dahulu');
-      return;
-    }
-    // Simulate OTP sending
-    setOtpSent(true);
-    alert(`Kode OTP telah dikirim ke ${formData.email}`);
-  };
-
-  const handleVerifyOtp = () => {
-    if (formData.otpCode === '123456') {
-      setOtpVerified(true);
-      alert('Verifikasi OTP berhasil!');
-    } else {
-      alert('Kode OTP salah. Silakan coba lagi.');
-    }
+    setFormData((prev) => ({
+      ...prev,
+      [e.target.name]: e.target.value,
+    }));
   };
 
   const handleDownloadTemplate = () => {
-    const templateContent = `SURAT PERMOHONAN SEWA GEDUNG
-DINAS KEBUDAYAAN DAN PARIWISATA KABUPATEN BULELENG
+    const wordHtmlContent = `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office'
+          xmlns:w='urn:schemas-microsoft-com:office:word'
+          xmlns='http://www.w3.org/TR/REC-html40'>
+    <head>
+      <meta charset="utf-8">
+      <title>Surat Permohonan Sewa Gedung</title>
+      <style>
+        @page {
+          size: A4;
+          margin: 2.5cm 2.5cm 2.5cm 2.5cm;
+        }
+        body {
+          font-family: "Times New Roman", Times, serif;
+          font-size: 12pt;
+          line-height: 1.5;
+          color: #000000;
+        }
+        .header {
+          text-align: center;
+          font-weight: bold;
+          border-bottom: 3px double #000000;
+          padding-bottom: 10px;
+          margin-bottom: 20px;
+        }
+        .header p {
+          margin: 2px 0;
+        }
+        .title {
+          text-align: center;
+          font-weight: bold;
+          text-decoration: underline;
+          margin-bottom: 20px;
+        }
+        table.info {
+          width: 100%;
+          border-collapse: collapse;
+          margin: 10px 0 15px 20px;
+        }
+        table.info td {
+          padding: 3px 5px;
+          vertical-align: top;
+          font-family: "Times New Roman", Times, serif;
+          font-size: 12pt;
+        }
+        table.info td.label {
+          width: 170px;
+        }
+        table.info td.colon {
+          width: 15px;
+        }
+        .signature {
+          width: 240px;
+          float: right;
+          text-align: center;
+          margin-top: 35px;
+        }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <p style="font-size: 13pt;">PEMERINTAH KABUPATEN BULELENG</p>
+        <p style="font-size: 14pt;">DINAS KEBUDAYAAN DAN PARIWISATA</p>
+        <p style="font-size: 10pt; font-weight: normal;">Jl. Veteran No. 7, Singaraja, Kabupaten Buleleng, Bali 81118</p>
+      </div>
 
-Kepada Yth,
-Kepala Dinas Kebudayaan dan Pariwisata
-Kabupaten Buleleng
-Di Tempat
+      <div class="title">SURAT PERMOHONAN SEWA GEDUNG</div>
 
-Dengan hormat,
-Yang bertanda tangan di bawah ini:
+      <p>
+        Kepada Yth,<br/>
+        <strong>Kepala Dinas Kebudayaan dan Pariwisata Kabupaten Buleleng</strong><br/>
+        Di Tempat
+      </p>
 
-Nama: ${formData.fullName || '[Nama Lengkap]'}
-NIK: ${formData.identityNumber || '[NIK]'}
-Alamat: ${formData.address || '[Alamat]'}
-No. Telepon: ${formData.phone || '[No. Telepon]'}
+      <p>Dengan hormat,</p>
+      <p>Yang bertanda tangan di bawah ini:</p>
 
-Bermaksud untuk mengajukan permohonan sewa gedung ${building?.name || '[Nama Gedung]'} dengan detail sebagai berikut:
+      <table class="info">
+        <tr>
+          <td class="label">Nama Lengkap</td>
+          <td class="colon">:</td>
+          <td>${formData.fullName || "[Nama Lengkap]"}</td>
+        </tr>
+        <tr>
+          <td class="label">NIK (KTP)</td>
+          <td class="colon">:</td>
+          <td>${formData.identityNumber || "[NIK]"}</td>
+        </tr>
+        <tr>
+          <td class="label">Alamat</td>
+          <td class="colon">:</td>
+          <td>${formData.address || "[Alamat]"}</td>
+        </tr>
+        <tr>
+          <td class="label">No. Telepon / WA</td>
+          <td class="colon">:</td>
+          <td>${formData.phone || "[No. Telepon]"}</td>
+        </tr>
+      </table>
 
-Tanggal Pelaksanaan: ${formData.eventDate || '[Tanggal]'}
-Durasi: ${formData.eventDuration || '[Durasi]'} hari
-Nama Acara: ${formData.eventName || '[Nama Acara]'}
-Deskripsi Acara: ${formData.eventDescription || '[Deskripsi Acara]'}
+      <p>
+        Dengan ini mengajukan permohonan penggunaan/sewa fasilitas gedung
+        <strong>${building?.name || "[Nama Gedung]"}</strong> dengan rincian kegiatan sebagai berikut:
+      </p>
 
-Demikian surat permohonan ini kami sampaikan. Atas perhatian dan izin yang diberikan, kami ucapkan terima kasih.
+      <table class="info">
+        <tr>
+          <td class="label">Nama Acara</td>
+          <td class="colon">:</td>
+          <td>${formData.eventName || "[Nama Acara]"}</td>
+        </tr>
+        <tr>
+          <td class="label">Tanggal Pelaksanaan</td>
+          <td class="colon">:</td>
+          <td>${formData.eventDate || "[Tanggal]"}</td>
+        </tr>
+        <tr>
+          <td class="label">Waktu</td>
+          <td class="colon">:</td>
+          <td>${formData.startTime} - ${formData.endTime} WITA</td>
+        </tr>
+        <tr>
+          <td class="label">Durasi Sewa</td>
+          <td class="colon">:</td>
+          <td>${formData.eventDuration || "1"} hari</td>
+        </tr>
+        <tr>
+          <td class="label">Deskripsi Acara</td>
+          <td class="colon">:</td>
+          <td>${formData.eventDescription || "[Deskripsi Acara]"}</td>
+        </tr>
+      </table>
 
-Hormat kami,
-[${formData.fullName || 'Nama Lengkap'}]`;
+      <p>
+        Demikian surat permohonan ini kami sampaikan. Atas perhatian dan izin yang diberikan, kami ucapkan terima kasih.
+      </p>
 
-    const blob = new Blob([templateContent], { type: 'application/msword' });
+      <div class="signature">
+        <p>Singaraja, ${new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</p>
+        <p>Hormat kami,</p>
+        <br/><br/><br/>
+        <p><strong>(${formData.fullName || "Nama Lengkap"})</strong></p>
+      </div>
+    </body>
+    </html>
+  `;
+
+    const blob = new Blob(["\ufeff", wordHtmlContent], {
+      type: "application/msword;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
-    a.download = 'Surat_Permohonan_Sewa_Gedung.doc';
+    a.download = "Surat_Permohonan_Sewa_Gedung.doc";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const handleSubmitReservation = (e) => {
+  const handleSubmitReservation = async (e) => {
     e.preventDefault();
-    if (!otpVerified) {
-      alert('Silakan verifikasi email terlebih dahulu');
+    setErrorMsg("");
+
+    if (!formData.eventDate) {
+      setErrorMsg("Silakan pilih tanggal pelaksanaan acara.");
       return;
     }
-    
-    // Simulate reservation submission
-    setTimeout(() => {
-      navigate('/reservasi-sukses', { 
-        state: { 
-          buildingName: building?.name,
-          eventDate: formData.eventDate,
-          eventName: formData.eventName
-        } 
+
+    setSubmitting(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const payload = new FormData();
+
+      // Sesuaikan field dengan ReservationController@store
+      payload.append("building_id", building.id);
+      payload.append("event_name", formData.eventName);
+      payload.append("event_date", formData.eventDate);
+      payload.append(
+        "category",
+        selectedRate?.category === "social" ? "social" : "commercial",
+      );
+      payload.append("start_time", formData.startTime);
+      payload.append("end_time", formData.endTime);
+
+      // Field tambahan jika backend sudah mendukung dokumen & deskripsi
+      payload.append("duration_days", formData.eventDuration);
+      payload.append("event_description", formData.eventDescription);
+      payload.append("phone", formData.phone);
+      payload.append("nik", formData.identityNumber);
+      payload.append("address", formData.address);
+      if (documentFile) {
+        payload.append("document", documentFile);
+      }
+
+      const response = await fetch(`${apiConfig.baseURL}/reservations`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: payload,
       });
-    }, 1000);
+
+      const result = await handleResponse(response);
+
+      if (!result.success) {
+        throw new Error(result.message || "Gagal mengajukan reservasi");
+      }
+
+      // Arahkan ke halaman sukses dengan state detail reservasi
+      navigate("/reservation-success", {
+        replace: true,
+        state: {
+          buildingName: building.name,
+          eventDate: `${formData.eventDate} (${formData.startTime} - ${formData.endTime} WITA)`,
+          eventName: formData.eventName,
+          totalPrice: result.data?.total_price || totalPrice,
+        },
+      });
+    } catch (err) {
+      console.error("Submit reservation error:", err);
+      setErrorMsg(err.message || "Terjadi kesalahan saat menyimpan reservasi.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  if (!building) {
+  if (loadingBuilding) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
-        <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-[#BF0603]"></div>
       </div>
     );
   }
 
-  const totalPrice = building.price_per_day * formData.eventDuration;
+  if (!building) {
+    return (
+      <div className="text-center py-20 text-gray-600">
+        Data gedung tidak ditemukan.
+      </div>
+    );
+  }
+
+  const pricePerDay = parseFloat(selectedRate?.price || 0);
+  const totalPrice = pricePerDay * (parseInt(formData.eventDuration, 10) || 1);
 
   return (
-    <div className="bg-gray-50 min-h-screen py-12">
-      <div className="container mx-auto px-4">
-        <div className="max-w-4xl mx-auto">
-          {/* Progress Steps */}
-          <div className="mb-8">
-            <div className="flex justify-between items-center">
-              <div className={`flex-1 text-center ${step >= 1 ? 'text-blue-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full mx-auto flex items-center justify-center ${step >= 1 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
-                  1
-                </div>
-                <p className="mt-2 text-sm">Informasi Diri</p>
-              </div>
-              <div className={`flex-1 h-1 ${step >= 2 ? 'bg-blue-600' : 'bg-gray-200'}`}></div>
-              <div className={`flex-1 text-center ${step >= 2 ? 'text-blue-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full mx-auto flex items-center justify-center ${step >= 2 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
-                  2
-                </div>
-                <p className="mt-2 text-sm">Verifikasi Email</p>
-              </div>
-              <div className={`flex-1 h-1 ${step >= 3 ? 'bg-blue-600' : 'bg-gray-200'}`}></div>
-              <div className={`flex-1 text-center ${step >= 3 ? 'text-blue-600' : 'text-gray-400'}`}>
-                <div className={`w-10 h-10 rounded-full mx-auto flex items-center justify-center ${step >= 3 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
-                  3
-                </div>
-                <p className="mt-2 text-sm">Detail Pemesanan</p>
-              </div>
-            </div>
+    <div className="bg-gray-50 min-h-screen py-12 text-[#001427]">
+      <div className="container mx-auto px-4 max-w-4xl">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-[#001427] p-6 text-white">
+            <h1 className="text-2xl font-bold">Form Pengajuan Reservasi</h1>
+            <p className="text-[#F4D58D] text-sm mt-1">
+              Gedung: {building.name} • {building.address}
+            </p>
           </div>
 
-          <div className="bg-white rounded-xl shadow-lg overflow-hidden">
-            <div className="p-6 border-b">
-              <h1 className="text-2xl font-bold text-gray-800">
-                Reservasi {building.name}
-              </h1>
-              <p className="text-gray-600 mt-1">Isi formulir di bawah ini untuk melakukan reservasi</p>
+          {errorMsg && (
+            <div className="mx-6 mt-6 p-4 bg-[#BF0603]/10 border border-[#BF0603]/30 text-[#8D0801] rounded-xl text-sm font-medium">
+              {errorMsg}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSubmitReservation}
+            className="p-6 md:p-8 space-y-8"
+          >
+            {/* Bagian 1: Data Pemohon */}
+            <div>
+              <h2 className="text-lg font-bold text-[#001427] border-b pb-2 mb-4">
+                1. Informasi Pemohon
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Nama Lengkap *
+                  </label>
+                  <input
+                    type="text"
+                    name="fullName"
+                    value={formData.fullName}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Email *
+                  </label>
+                  <input
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Nomor Telepon / WA *
+                  </label>
+                  <input
+                    type="tel"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    NIK (KTP) *
+                  </label>
+                  <input
+                    type="text"
+                    name="identityNumber"
+                    value={formData.identityNumber}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-1.5">
+                    Alamat Lengkap *
+                  </label>
+                  <textarea
+                    name="address"
+                    value={formData.address}
+                    onChange={handleInputChange}
+                    rows="2"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+              </div>
             </div>
 
-            <form onSubmit={handleSubmitReservation}>
-              <div className="p-6">
-                {/* Step 1: Personal Information */}
-                {step === 1 && (
-                  <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-gray-700 mb-2">Nama Lengkap *</label>
-                        <input
-                          type="text"
-                          name="fullName"
-                          value={formData.fullName}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700 mb-2">Email *</label>
-                        <input
-                          type="email"
-                          name="email"
-                          value={formData.email}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700 mb-2">Nomor Telepon *</label>
-                        <input
-                          type="tel"
-                          name="phone"
-                          value={formData.phone}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700 mb-2">NIK (KTP) *</label>
-                        <input
-                          type="text"
-                          name="identityNumber"
-                          value={formData.identityNumber}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-gray-700 mb-2">Alamat Lengkap *</label>
-                      <textarea
-                        name="address"
-                        value={formData.address}
-                        onChange={handleInputChange}
-                        rows="3"
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                        required
-                      ></textarea>
-                    </div>
+            {/* Bagian 2: Jadwal & Detail Acara */}
+            <div>
+              <h2 className="text-lg font-bold text-[#001427] border-b pb-2 mb-4">
+                2. Detail Acara & Jadwal Sewa
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-1.5">
+                    Nama Acara *
+                  </label>
+                  <input
+                    type="text"
+                    name="eventName"
+                    value={formData.eventName}
+                    onChange={handleInputChange}
+                    placeholder="Contoh: Kelulusan Siswa-Siswi SMA"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
 
-                    {/* Download Template Button */}
-                    <div className="bg-blue-50 rounded-lg p-4">
-                      <h3 className="font-semibold text-blue-800 mb-2">📄 Surat Permohonan Sewa Gedung</h3>
-                      <p className="text-sm text-blue-600 mb-3">Unduh template surat permohonan, isi, dan unggah kembali nanti.</p>
-                      <button
-                        type="button"
-                        onClick={handleDownloadTemplate}
-                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition duration-300"
-                      >
-                        Download Template Surat
-                      </button>
-                    </div>
+                {building.rates?.length > 0 && (
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium mb-1.5">
+                      Kategori Tarif *
+                    </label>
+                    <select
+                      value={selectedRate?.id || ""}
+                      onChange={(e) => {
+                        const found = building.rates.find(
+                          (r) => String(r.id) === e.target.value,
+                        );
+                        if (found) setSelectedRate(found);
+                      }}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    >
+                      {building.rates.map((rate) => (
+                        <option key={rate.id} value={rate.id}>
+                          {rate.category.toUpperCase()} -{" "}
+                          {formatRupiah(rate.price)} ({rate.note || "Per hari"})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
 
-                {/* Step 2: Email Verification */}
-                {step === 2 && (
-                  <div className="space-y-6">
-                    <div className="bg-yellow-50 rounded-lg p-4 mb-4">
-                      <p className="text-yellow-800">
-                        Verifikasi email diperlukan untuk memastikan nomor telepon aktif dan 
-                        memudahkan komunikasi jika ada perubahan jadwal.
-                      </p>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-gray-700 mb-2">Email Terdaftar</label>
-                      <input
-                        type="email"
-                        value={formData.email}
-                        readOnly
-                        className="w-full px-4 py-2 bg-gray-100 border border-gray-300 rounded-lg"
-                      />
-                    </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Tanggal Pelaksanaan *
+                  </label>
+                  <input
+                    type="date"
+                    name="eventDate"
+                    value={formData.eventDate}
+                    onChange={handleInputChange}
+                    min={new Date().toISOString().split("T")[0]}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Durasi (Hari) *
+                  </label>
+                  <input
+                    type="number"
+                    name="eventDuration"
+                    value={formData.eventDuration}
+                    onChange={handleInputChange}
+                    min="1"
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Jam Mulai *
+                  </label>
+                  <input
+                    type="time"
+                    name="startTime"
+                    value={formData.startTime}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">
+                    Jam Selesai *
+                  </label>
+                  <input
+                    type="time"
+                    name="endTime"
+                    value={formData.endTime}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium mb-1.5">
+                    Deskripsi Acara *
+                  </label>
+                  <textarea
+                    name="eventDescription"
+                    value={formData.eventDescription}
+                    onChange={handleInputChange}
+                    rows="3"
+                    placeholder="Jelaskan secara singkat kegiatan yang akan dilaksanakan..."
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-[#001427]"
+                    required
+                  />
+                </div>
+              </div>
+            </div>
 
-                    {!otpSent ? (
-                      <button
-                        type="button"
-                        onClick={handleSendOtp}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-semibold transition duration-300"
-                      >
-                        Kirim Kode OTP
-                      </button>
-                    ) : !otpVerified && (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-gray-700 mb-2">Kode OTP</label>
-                          <input
-                            type="text"
-                            name="otpCode"
-                            value={formData.otpCode}
-                            onChange={handleInputChange}
-                            placeholder="Masukkan kode 6 digit"
-                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          />
-                          <p className="text-sm text-gray-500 mt-1">
-                            *Kode demo: 123456
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleVerifyOtp}
-                          className="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold transition duration-300"
-                        >
-                          Verifikasi OTP
-                        </button>
-                      </div>
-                    )}
-
-                    {otpVerified && (
-                      <div className="bg-green-50 rounded-lg p-4">
-                        <p className="text-green-800 flex items-center">
-                          <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                          </svg>
-                          Email berhasil diverifikasi!
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Step 3: Booking Details */}
-                {step === 3 && (
-                  <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-gray-700 mb-2">Nama Acara *</label>
-                        <input
-                          type="text"
-                          name="eventName"
-                          value={formData.eventName}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700 mb-2">Tanggal Pelaksanaan *</label>
-                        <input
-                          type="date"
-                          name="eventDate"
-                          value={formData.eventDate}
-                          onChange={handleInputChange}
-                          min={new Date().toISOString().split('T')[0]}
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700 mb-2">Durasi (hari) *</label>
-                        <input
-                          type="number"
-                          name="eventDuration"
-                          value={formData.eventDuration}
-                          onChange={handleInputChange}
-                          min="1"
-                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-gray-700 mb-2">Deskripsi Acara *</label>
-                      <textarea
-                        name="eventDescription"
-                        value={formData.eventDescription}
-                        onChange={handleInputChange}
-                        rows="4"
-                        placeholder="Jelaskan secara singkat tentang acara yang akan diselenggarakan..."
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                        required
-                      ></textarea>
-                    </div>
-
-                    {/* Upload Document Section */}
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
-                      <input
-                        type="file"
-                        id="documentUpload"
-                        className="hidden"
-                        accept=".pdf,.doc,.docx"
-                      />
-                      <label
-                        htmlFor="documentUpload"
-                        className="cursor-pointer inline-flex flex-col items-center"
-                      >
-                        <svg className="w-12 h-12 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                        </svg>
-                        <p className="text-gray-600">Upload Surat Permohonan & Scan KTP</p>
-                        <p className="text-sm text-gray-400 mt-1">PDF, DOC, atau DOCX (Max 5MB)</p>
-                      </label>
-                    </div>
-
-                    {/* Price Summary */}
-                    <div className="bg-gray-50 rounded-lg p-4">
-                      <h3 className="font-semibold text-gray-800 mb-3">Ringkasan Biaya</h3>
-                      <div className="space-y-2">
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Harga Sewa per Hari</span>
-                          <span className="font-medium">{formatRupiah(building.price_per_day)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Durasi</span>
-                          <span className="font-medium">{formData.eventDuration} hari</span>
-                        </div>
-                        <div className="border-t pt-2 mt-2">
-                          <div className="flex justify-between">
-                            <span className="font-bold text-gray-800">Total Biaya</span>
-                            <span className="font-bold text-blue-600 text-xl">{formatRupiah(totalPrice)}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+            {/* Bagian 3: Dokumen Surat Permohonan */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-bold text-[#001427] border-b pb-2">
+                3. Dokumen Persyaratan
+              </h2>
+              <div className="bg-[#F4D58D]/25 border border-[#F4D58D] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-semibold text-[#001427] text-sm">
+                    Template Surat Permohonan Sewa Gedung
+                  </h3>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    Unduh surat otomatis sesuai data di atas, tanda tangani,
+                    lalu unggah kembali.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="bg-[#001427] hover:bg-[#001427]/90 text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition"
+                >
+                  Unduh Template Surat
+                </button>
               </div>
 
-              <div className="p-6 bg-gray-50 border-t flex justify-between">
-                {step > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setStep(step - 1)}
-                    className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-100 transition duration-300"
-                  >
-                    Kembali
-                  </button>
-                )}
-                {step < 3 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (step === 1) {
-                        if (formData.fullName && formData.email && formData.phone && formData.identityNumber && formData.address) {
-                          setStep(step + 1);
-                        } else {
-                          alert('Silakan lengkapi semua data diri terlebih dahulu');
-                        }
-                      } else if (step === 2) {
-                        if (otpVerified) {
-                          setStep(step + 1);
-                        } else {
-                          alert('Silakan verifikasi email terlebih dahulu');
-                        }
-                      }
-                    }}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition duration-300 ml-auto"
-                  >
-                    Selanjutnya
-                  </button>
-                ) : (
-                  <button                    type="submit"
-                    className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition duration-300 ml-auto"
-                  >
-                    Kirim Reservasi
-                  </button>
-                )}
+              <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-[#001427] transition">
+                <input
+                  type="file"
+                  id="documentUpload"
+                  className="hidden"
+                  accept=".pdf,.doc,.docx"
+                  onChange={(e) => setDocumentFile(e.target.files[0])}
+                />
+                <label
+                  htmlFor="documentUpload"
+                  className="cursor-pointer block"
+                >
+                  <p className="text-sm font-medium text-[#001427]">
+                    {documentFile
+                      ? `File terpilih: ${documentFile.name}`
+                      : "Klik untuk Upload Surat Permohonan & Scan KTP"}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    PDF, DOC, DOCX, atau Gambar (Maks 5MB)
+                  </p>
+                </label>
               </div>
-            </form>
-          </div>
+            </div>
+
+            {/* Ringkasan Biaya */}
+            <div className="bg-gray-50 border border-gray-200 rounded-xl p-5">
+              <h3 className="font-bold text-[#001427] mb-3">Ringkasan Biaya</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">
+                    Tarif ({selectedRate?.category || "Standar"})
+                  </span>
+                  <span className="font-medium">
+                    {formatRupiah(pricePerDay)} / hari
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Durasi Sewa</span>
+                  <span className="font-medium">
+                    {formData.eventDuration} hari
+                  </span>
+                </div>
+                <div className="border-t pt-2.5 mt-2.5 flex justify-between items-center">
+                  <span className="font-bold text-[#001427]">
+                    Estimasi Total Biaya
+                  </span>
+                  <span className="font-bold text-[#BF0603] text-xl">
+                    {formatRupiah(totalPrice)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="px-6 py-2.5 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
+              >
+                Kembali
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-8 py-2.5 bg-[#BF0603] hover:bg-[#8D0801] text-white rounded-lg text-sm font-semibold transition disabled:opacity-50"
+              >
+                {submitting ? "Mengirim Pengajuan..." : "Ajukan Reservasi"}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
