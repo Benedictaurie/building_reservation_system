@@ -2,10 +2,12 @@
 import React, { useState } from 'react';
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import Dropdown from '../components/Dropdown';
+import { useAuth } from '../contexts/AuthContext'; // Import useAuth
 
 const FrontendLayout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const { user, isAuthenticated, logout, isAdmin } = useAuth(); // Ambil state auth
 
   const navItems = [
     { name: 'Beranda', path: '/' },
@@ -30,6 +32,11 @@ const FrontendLayout = () => {
       }, 100);
     }
     setIsMobileMenuOpen(false);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
   };
 
   return (
@@ -64,7 +71,7 @@ const FrontendLayout = () => {
               <Dropdown
                 trigger={
                   <button className="flex items-center space-x-2 text-gray-300 hover:text-[#F4D58D] transition duration-300">
-                    <span>Akun</span>
+                    <span>{isAuthenticated ? user?.name : 'Akun'}</span>
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
@@ -72,10 +79,26 @@ const FrontendLayout = () => {
                 }
               >
                 <Dropdown.Content>
-                  <Dropdown.Link href="/admin">Admin Panel</Dropdown.Link>
-                  <div className="border-t border-gray-100 my-1"></div>
-                  <Dropdown.Link href="#">Login</Dropdown.Link>
-                  <Dropdown.Link href="#">Daftar</Dropdown.Link>
+                  {isAuthenticated ? (
+                    <>
+                      {isAdmin() && (
+                        <Dropdown.Link href="/admin">Dashboard Admin</Dropdown.Link>
+                      )}
+                      <Dropdown.Link href="/my-reservations">Reservasi Saya</Dropdown.Link>
+                      <div className="border-t border-gray-100 my-1"></div>
+                      <button
+                        onClick={handleLogout}
+                        className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100"
+                      >
+                        Logout
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Dropdown.Link href="/login">Login</Dropdown.Link>
+                      <Dropdown.Link href="/register">Daftar</Dropdown.Link>
+                    </>
+                  )}
                 </Dropdown.Content>
               </Dropdown>
             </div>
@@ -104,12 +127,42 @@ const FrontendLayout = () => {
                 </button>
               ))}
               <div className="border-t border-gray-700 my-2"></div>
-              <button className="block w-full text-left py-2 text-gray-300 hover:text-[#F4D58D] transition duration-300">
-                Login
-              </button>
-              <button className="block w-full text-left py-2 text-gray-300 hover:text-[#F4D58D] transition duration-300">
-                Daftar
-              </button>
+              
+              {isAuthenticated ? (
+                <>
+                  {isAdmin() && (
+                    <Link to="/admin" className="block py-2 text-gray-300 hover:text-[#F4D58D]">
+                      Dashboard Admin
+                    </Link>
+                  )}
+                  <Link to="/my-reservations" className="block py-2 text-gray-300 hover:text-[#F4D58D]">
+                    Reservasi Saya
+                  </Link>
+                  <button
+                    onClick={handleLogout}
+                    className="block w-full text-left py-2 text-red-400 hover:text-red-300"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block py-2 text-gray-300 hover:text-[#F4D58D] transition duration-300"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block py-2 text-gray-300 hover:text-[#F4D58D] transition duration-300"
+                  >
+                    Daftar
+                  </Link>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -120,8 +173,9 @@ const FrontendLayout = () => {
         <Outlet />
       </main>
 
-      {/* Footer */}
+      {/* Footer (Sama seperti sebelumnya) */}
       <footer className="bg-[#001427] text-white mt-16 border-t border-gray-800">
+        {/* ... isi footer tetap sama ... */}
         <div className="container mx-auto px-4 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div>
