@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import BackendLayout from "../../../layouts/BackendLayout";
+import AdminLayout from "../../../layouts/AdminLayout";
 import { FiPlus, FiEdit, FiTrash2, FiSearch, FiRefreshCw } from 'react-icons/fi';
 
 const CustomerList = () => {
@@ -60,16 +60,16 @@ const CustomerList = () => {
 
   if (loading) {
     return (
-      <BackendLayout>
+      <AdminLayout>
         <div className="flex justify-center items-center h-64">
           <FiRefreshCw className="animate-spin text-blue-500" size={30} />
         </div>
-      </BackendLayout>
+      </AdminLayout>
     );
   }
 
   return (
-    <BackendLayout>
+    // <AdminLayout>
       <div className="space-y-6">
         <div className="flex justify-between items-center">
           <div>
@@ -141,7 +141,7 @@ const CustomerList = () => {
           </table>
         </div>
       </div>
-    </BackendLayout>
+    // </AdminLayout>
   );
 };
 

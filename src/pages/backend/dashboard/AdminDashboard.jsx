@@ -1,18 +1,19 @@
-// src/pages/admin/AdminDashboard.jsx
-import React, { useState, useEffect } from 'react';
+// src/pages/backend/dashboard/AdminDashboard.jsx
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  FiHome, 
-  FiClock, 
-  FiCheckCircle, 
+import {
+  FiHome,
+  FiClock,
+  FiCheckCircle,
   FiXCircle,
   FiCalendar,
   FiRefreshCw,
   FiAlertCircle,
   FiDollarSign,
   FiUsers,
-  FiFileText
+  FiFileText,
 } from 'react-icons/fi';
+import { dashboardService } from '../../../services/dashboardService';
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState({
@@ -26,7 +27,9 @@ const AdminDashboard = () => {
 
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [approvingId, setApprovingId] = useState(null);
   const [error, setError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(new Date());
   const [recentReservations, setRecentReservations] = useState([]);
   const [buildingSummary, setBuildingSummary] = useState([]);
   const [apiStatus, setApiStatus] = useState({
@@ -35,138 +38,27 @@ const AdminDashboard = () => {
     customers: 'idle',
   });
 
-  // Helper function untuk fetch dengan timeout
-  const fetchWithTimeout = (url, options = {}, timeout = 5000) => {
-    return Promise.race([
-      fetch(url, options),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Request timeout')), timeout)
-      ),
-    ]);
-  };
-
-  // Fetch semua data dashboard SIREN secara paralel
-  const fetchDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
-      if (initialLoading) setInitialLoading(true);
       setLoading(true);
       setError('');
 
-      const token = localStorage.getItem('token');
-      const headers = {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        Accept: 'application/json',
-      };
+      const result = await dashboardService.getDashboardOverview();
 
-      // Panggil API secara paralel (sesuaikan endpoint dengan route Laravel kamu)
-      const apiCalls = {
-        buildings: fetchWithTimeout('http://localhost:8000/api/admin/buildings', { headers }, 3000)
-          .then((res) => (res.ok ? res.json() : Promise.reject('Buildings API failed')))
-          .catch(() => {
-            setApiStatus((prev) => ({ ...prev, buildings: 'error' }));
-            return { success: false, data: [] };
-          }),
-
-        reservations: fetchWithTimeout('http://localhost:8000/api/admin/reservations?per_page=5', { headers }, 3000)
-          .then((res) => (res.ok ? res.json() : Promise.reject('Reservations API failed')))
-          .catch(() => {
-            setApiStatus((prev) => ({ ...prev, reservations: 'error' }));
-            return { success: false, data: [] };
-          }),
-
-        customers: fetchWithTimeout('http://localhost:8000/api/admin/users?per_page=1', { headers }, 3000)
-          .then((res) => (res.ok ? res.json() : Promise.reject('Customers API failed')))
-          .catch(() => {
-            setApiStatus((prev) => ({ ...prev, customers: 'error' }));
-            return { success: false, data: [] };
-          }),
-      };
-
-      const [buildingsRes, reservationsRes, customersRes] = await Promise.allSettled(
-        Object.values(apiCalls)
-      );
-
-      // Cek apakah semua API gagal (misal backend belum menyala) -> gunakan fallback data SIREN
-      const isBuildingsOk = buildingsRes.status === 'fulfilled' && buildingsRes.value.success;
-      const isReservationsOk = reservationsRes.status === 'fulfilled' && reservationsRes.value.success;
-      const isCustomersOk = customersRes.status === 'fulfilled' && customersRes.value.success;
-
-      if (!isBuildingsOk && !isReservationsOk && !isCustomersOk) {
-        throw new Error('Tidak dapat terhubung ke server API. Menampilkan data simulasi.');
-      }
-
-      setApiStatus({
-        buildings: isBuildingsOk ? 'success' : 'error',
-        reservations: isReservationsOk ? 'success' : 'error',
-        customers: isCustomersOk ? 'success' : 'error',
-      });
-
-      // 1. Proses data Gedung
-      let totalBuildings = 0;
-      let buildingsList = [];
-      if (isBuildingsOk) {
-        const bData = buildingsRes.value.data;
-        buildingsList = Array.isArray(bData) ? bData : bData?.data || [];
-        totalBuildings = buildingsList.length;
-      }
-
-      // 2. Proses data Reservasi
-      let pendingCount = 0;
-      let approvedCount = 0;
-      let rejectedCount = 0;
-      let totalRevenue = 0;
-      let recentList = [];
-
-      if (isReservationsOk) {
-        const rData = reservationsRes.value.data;
-        const list = Array.isArray(rData) ? rData : rData?.reservations || rData?.data || [];
-
-        if (rData?.statistics) {
-          pendingCount = rData.statistics.pending || 0;
-          approvedCount = rData.statistics.approved || 0;
-          rejectedCount = rData.statistics.rejected || 0;
-          totalRevenue = rData.statistics.revenue || 0;
-        } else {
-          pendingCount = list.filter((r) => r.status === 'pending').length;
-          approvedCount = list.filter((r) => r.status === 'approved').length;
-          rejectedCount = list.filter((r) => r.status === 'rejected').length;
-          totalRevenue = list
-            .filter((r) => r.status === 'approved')
-            .reduce((sum, r) => sum + (parseFloat(r.total_price) || 0), 0);
-        }
-
-        recentList = list.slice(0, 5).map((item) => ({
-          id: item.id,
-          name: item.user?.name || item.renter_name || 'Penyewa',
-          event_name: item.event_name || 'Acara Umum',
-          building: item.building?.name || 'Gedung',
-          date: item.event_date,
-          time: `${item.start_time?.slice(0, 5) || '08:00'} - ${item.end_time?.slice(0, 5) || '17:00'}`,
-          total_price: item.total_price || 0,
-          status: item.status || 'pending',
-        }));
-      }
-
-      // 3. Proses data Customer
-      let totalCustomers = 0;
-      if (isCustomersOk) {
-        const cData = customersRes.value.data;
-        totalCustomers = cData?.total ?? (Array.isArray(cData) ? cData.length : 0);
-      }
-
-      setStats({
-        totalBuildings,
-        pendingReservations: pendingCount,
-        approvedReservations: approvedCount,
-        rejectedReservations: rejectedCount,
-        totalRevenue,
-        totalCustomers,
-      });
-      setRecentReservations(recentList);
-      setBuildingSummary(buildingsList.slice(0, 3));
+      setStats(result.stats);
+      setRecentReservations(result.recentReservations);
+      setBuildingSummary(result.buildingSummary);
+      setApiStatus(result.apiStatus);
+      setLastUpdated(new Date());
     } catch (err) {
       setError(err.message);
-      // Fallback ke data dummy SIREN agar tampilan tetap berjalan saat development
+      setApiStatus({
+        buildings: 'error',
+        reservations: 'error',
+        customers: 'error',
+      });
+
+      // Fallback data simulasi SIREN
       setStats({
         totalBuildings: 4,
         pendingReservations: 12,
@@ -188,20 +80,33 @@ const AdminDashboard = () => {
         { id: 2, name: 'Wantilan Pelabuhan Tua', capacity: 300, status: 'active' },
         { id: 3, name: 'Gedung Kesenian Gde Manik', capacity: 600, status: 'maintenance' },
       ]);
+      setLastUpdated(new Date());
     } finally {
       setInitialLoading(false);
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchDashboardData();
+      loadDashboardData();
     }, 100);
     return () => clearTimeout(timer);
-  }, []);
+  }, [loadDashboardData]);
 
-  // Format Rupiah standar Indonesia
+  const handleQuickApprove = async (id) => {
+    if (!window.confirm('Setujui reservasi ini dan buat Virtual Account pembayaran?')) return;
+    try {
+      setApprovingId(id);
+      await dashboardService.approveReservation(id);
+      await loadDashboardData();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
   const formatRupiah = (value) => {
     if (!value || isNaN(value)) return 'Rp 0';
     return new Intl.NumberFormat('id-ID', {
@@ -212,7 +117,6 @@ const AdminDashboard = () => {
     }).format(value);
   };
 
-  // Format Tanggal
   const formatDate = (dateString) => {
     if (!dateString) return '-';
     return new Date(dateString).toLocaleDateString('id-ID', {
@@ -222,7 +126,6 @@ const AdminDashboard = () => {
     });
   };
 
-  // Badge Status menyesuaikan palet warna SIREN
   const getStatusBadge = (status) => {
     switch (status?.toLowerCase()) {
       case 'approved':
@@ -250,7 +153,6 @@ const AdminDashboard = () => {
     }
   };
 
-  // Komponen Skeleton Loading
   const SkeletonCard = () => (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
       <div className="flex items-center justify-between">
@@ -264,7 +166,6 @@ const AdminDashboard = () => {
     </div>
   );
 
-  // Tampilan Initial Loading
   if (initialLoading) {
     return (
       <div className="space-y-6 animate-fadeIn">
@@ -275,14 +176,12 @@ const AdminDashboard = () => {
           </div>
           <div className="h-10 bg-gray-200 rounded w-36 animate-pulse"></div>
         </div>
-
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
         </div>
-
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
           <div className="h-6 bg-gray-200 rounded w-44 mb-4"></div>
           <div className="space-y-3">
@@ -306,7 +205,7 @@ const AdminDashboard = () => {
           </p>
         </div>
         <button
-          onClick={fetchDashboardData}
+          onClick={loadDashboardData}
           disabled={loading}
           className="flex items-center justify-center px-4 py-2.5 bg-[#BF0603] text-white text-sm font-medium rounded-lg hover:bg-[#8D0801] transition-colors shadow-sm disabled:opacity-50 self-start sm:self-auto"
         >
@@ -326,9 +225,8 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {/* 4 Main Stats Cards (Palet SIREN) */}
+      {/* 4 Main Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {/* Total Gedung */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">
             <div>
@@ -345,7 +243,6 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Reservasi Pending */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">
             <div>
@@ -359,7 +256,6 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Reservasi Disetujui */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">
             <div>
@@ -373,7 +269,6 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Reservasi Ditolak */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">
             <div>
@@ -409,7 +304,7 @@ const AdminDashboard = () => {
             <p className="text-2xl lg:text-3xl font-bold text-[#001427] mt-1">
               {stats.totalCustomers.toLocaleString('id-ID')}
             </p>
-            <Link to="/admin/customer" className="text-xs text-[#BF0603] hover:text-[#8D0801] font-semibold mt-1 inline-block">
+            <Link to="/admin/customers" className="text-xs text-[#BF0603] hover:text-[#8D0801] font-semibold mt-1 inline-block">
               Lihat semua customer &rarr;
             </Link>
           </div>
@@ -427,7 +322,7 @@ const AdminDashboard = () => {
             <p className="text-xs text-gray-500">Daftar pengajuan sewa gedung terbaru</p>
           </div>
           <Link
-            to="/admin/reservasi"
+            to="/admin/reservations"
             className="text-sm font-semibold text-[#BF0603] hover:text-[#8D0801] transition-colors"
           >
             Lihat Semua
@@ -477,14 +372,18 @@ const AdminDashboard = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-3">
                         <Link
-                          to={`/admin/reservasi/${reservation.id}`}
+                          to={`/admin/reservations/${reservation.id}`}
                           className="text-[#001427] hover:text-[#BF0603] underline transition-colors"
                         >
                           Detail
                         </Link>
                         {reservation.status === 'pending' && (
-                          <button className="text-[#708D81] hover:text-[#001427] font-semibold transition-colors">
-                            Setujui
+                          <button
+                            onClick={() => handleQuickApprove(reservation.id)}
+                            disabled={approvingId === reservation.id}
+                            className="text-[#708D81] hover:text-[#001427] font-semibold transition-colors disabled:opacity-50"
+                          >
+                            {approvingId === reservation.id ? 'Memproses...' : 'Setujui'}
                           </button>
                         )}
                       </td>
@@ -504,12 +403,12 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Status Operasional Gedung & Status Sistem */}
+      {/* Status Operasional Gedung & Status Koneksi API */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-base font-bold text-[#001427]">Status Operasional Gedung</h3>
-            <Link to="/admin/gedung" className="text-xs font-semibold text-[#BF0603] hover:text-[#8D0801]">
+            <Link to="/admin/buildings" className="text-xs font-semibold text-[#BF0603] hover:text-[#8D0801]">
               Kelola Gedung &rarr;
             </Link>
           </div>
@@ -565,6 +464,30 @@ const AdminDashboard = () => {
           <p className="text-[11px] text-gray-400 mt-4 pt-3 border-t border-gray-100">
             SIREN Disbudpar Kab. Buleleng &bull; Realtime Monitor
           </p>
+        </div>
+      </div>
+
+      {/* Quick Status Bar (Seperti pada kode referensi, dengan palet SIREN) */}
+      <div className="p-4 bg-gradient-to-r from-[#001427] to-[#001427]/90 text-white rounded-xl shadow-sm border border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className={`flex items-center ${error ? 'text-[#F4D58D]' : 'text-[#708D81]'}`}>
+              {error ? <FiAlertCircle className="mr-2" /> : <FiCheckCircle className="mr-2" />}
+              <span className="text-sm font-medium">
+                Dashboard Status: {error ? 'Simulasi (Offline API)' : 'Aktif'}
+              </span>
+            </div>
+            <div className="text-xs text-gray-300">
+              Terakhir diperbarui: {lastUpdated.toLocaleTimeString('id-ID')}
+            </div>
+          </div>
+          <button
+            onClick={loadDashboardData}
+            disabled={loading}
+            className="text-sm text-[#F4D58D] hover:underline font-medium text-left sm:text-right disabled:opacity-50"
+          >
+            {loading ? 'Memuat...' : 'Perbarui Sekarang'}
+          </button>
         </div>
       </div>
     </div>

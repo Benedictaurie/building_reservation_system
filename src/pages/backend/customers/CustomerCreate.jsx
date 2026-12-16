@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiSave, FiX } from "react-icons/fi";
-import BackendLayout from "../../../layouts/BackendLayout";
+// import AdminLayout from "../../../layouts/AdminLayout";
 
 const CustomerCreate = () => {
   const navigate = useNavigate();
@@ -52,7 +52,7 @@ const CustomerCreate = () => {
   };
 
   return (
-    <BackendLayout>
+    // <AdminLayout>
       <div className="max-w-2xl mx-auto">
         <div className="mb-6 flex justify-between items-center">
           <h1 className="text-2xl font-bold">Tambah Customer Baru</h1>
@@ -94,7 +94,7 @@ const CustomerCreate = () => {
           </form>
         </div>
       </div>
-    </BackendLayout>
+    // </AdminLayout>
   );
 };
 

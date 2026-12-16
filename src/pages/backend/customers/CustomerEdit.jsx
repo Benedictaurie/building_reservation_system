@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { FiSave, FiX } from "react-icons/fi";
-import BackendLayout from "../../../layouts/BackendLayout";
+import AdminLayout from "../../../layouts/AdminLayout";
 
 const CustomerEdit = () => {
   const navigate = useNavigate();
@@ -68,10 +68,10 @@ const CustomerEdit = () => {
     }
   };
 
-  if (loading) return <BackendLayout><div className="text-center py-20">Loading...</div></BackendLayout>;
+  if (loading) return <AdminLayout><div className="text-center py-20">Loading...</div></AdminLayout>;
 
   return (
-    <BackendLayout>
+    // <AdminLayout>
       <div className="max-w-2xl mx-auto">
         <div className="mb-6 flex justify-between items-center">
           <h1 className="text-2xl font-bold">Edit Customer</h1>
@@ -107,7 +107,7 @@ const CustomerEdit = () => {
           </form>
         </div>
       </div>
-    </BackendLayout>
+    // </AdminLayout>
   );
 };
 
